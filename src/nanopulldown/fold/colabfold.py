@@ -330,16 +330,34 @@ _ATOM_SITE = ("group_PDB", "type_symbol", "label_atom_id", "label_alt_id", "labe
               "Cartn_x", "Cartn_y", "Cartn_z", "pdbx_PDB_model_num", "id")
 
 
-def _mmcif(model) -> str:
+def _x_tokens(model0, seqs: list[str]) -> list[int] | None:
+    """Token indices (into ColabFold's full-length pLDDT / PAE) of the residues
+    present in model0, when the only ones missing are the 'X' of the sequences:
+    AF2 writes no atoms for an unknown residue (TBSV p92's readthrough stop,
+    P15962 X297), so the PDB skips that number while the scores keep it. None
+    if anything else is missing."""
+    keep, off = [], 0
+    for ch, seq in zip(model0, seqs):
+        want = [k + 1 for k, aa in enumerate(seq) if aa.upper() != "X"]
+        if [r.seqid.num for r in ch] != want:
+            return None
+        keep += [off + n - 1 for n in want]
+        off += len(seq)
+    return keep
+
+
+def _mmcif(model, seq_numbers: bool = False) -> str:
     """The `_atom_site` loop ESMFold2's to_mmcif() writes (same columns, label =
     auth ids, label_seq_id 1..L per chain, pLDDT 0-100 as B-factor), so every
     reader downstream -- ipsae.py's own column parser included -- sees one
     layout. gemmi's mmCIF writer would leave label_seq_id "." for a PDB
-    without SEQRES (ColabFold's), which ipsae.py takes for ligand atoms."""
+    without SEQRES (ColabFold's), which ipsae.py takes for ligand atoms.
+    seq_numbers: keep ColabFold's residue numbers (a chain with an 'X' gap)
+    instead of renumbering 1..L."""
     lines = ["data_pred", "#", "loop_", *(f"_atom_site.{c}" for c in _ATOM_SITE)]
     serial = 0
     for ent, ch in enumerate(model, 1):
-        for k, res in enumerate(ch, 1):
+        for k, res in ((r.seqid.num, r) if seq_numbers else (k, r) for k, r in enumerate(ch, 1)):
             for at in res:
                 serial += 1
                 p = at.pos
@@ -377,22 +395,32 @@ def convert(pair: str, spec: dict, run_dir: Path, out_dir: Path, n_samples: int,
         st = gemmi.read_structure(str(pdb))
         st.remove_ligands_and_waters()
         model0 = st[0]
-        lens = [len(c["sequence"]) for c in protein_chains(spec)]
+        seqs = [c["sequence"] for c in protein_chains(spec)]
+        lens = [len(s) for s in seqs]
+        keep = None                     # token subset of the scores: only for 'X' gaps
         if [len(ch) for ch in model0] != lens:
-            raise RuntimeError(f"{pdb.name}: chain lengths {[len(ch) for ch in model0]}, "
-                               f"the spec's are {lens}")
+            keep = _x_tokens(model0, seqs)
+            if keep is None:
+                raise RuntimeError(f"{pdb.name}: chain lengths {[len(ch) for ch in model0]}, "
+                                   f"the spec's are {lens}")
         for ch in model0:
             ch.name = rename.get(ch.name, ch.name)
         tok_chain = [ch.name for ch in model0 for _ in ch]
-        # 0-based per chain, ESMFold2's residue_index convention (ColabFold numbers from 1)
-        tok_res = [k for ch in model0 for k in range(len(ch))]
+        # 0-based per chain, ESMFold2's residue_index convention (ColabFold numbers from 1);
+        # an 'X' gap keeps the sequence position of the residues after it
+        tok_res = ([r.seqid.num - 1 for ch in model0 for r in ch] if keep is not None
+                   else [k for ch in model0 for k in range(len(ch))])
         cif_path = out_dir / f"sample_{i}.cif.gz"
         with gzip.GzipFile(cif_path, "wb", mtime=0) as fh:          # mtime=0: byte-reproducible
-            fh.write(_mmcif(model0).encode())
+            fh.write(_mmcif(model0, seq_numbers=keep is not None).encode())
 
         scores = json.loads(scores_path.read_text())
         plddt = np.asarray(scores["plddt"], dtype=np.float32) / 100.0
         pae = np.asarray(scores["pae"], dtype=np.float32)
+        if keep is not None and plddt.size == sum(lens):
+            plddt, pae = plddt[keep], pae[np.ix_(keep, keep)]
+            print(f"[colabfold] {pair}: {sum(lens) - len(keep)} 'X' residue(s) without "
+                  "atoms dropped from the structure, pLDDT and PAE", flush=True)
         if len(tok_chain) != plddt.size or pae.shape != (plddt.size, plddt.size):
             raise RuntimeError(f"{scores_path.name}: {plddt.size} pLDDT / {pae.shape} PAE vs "
                                f"{len(tok_chain)} residues in {pdb.name}")
@@ -473,7 +501,9 @@ def fold_batch(pairs: list[str], out_root: Path) -> int:
         except Exception as e:                             # noqa: BLE001
             print(f"[colabfold fold] {p}: conversion FAILED: {e}", file=sys.stderr, flush=True)
             shutil.rmtree(cache, ignore_errors=True)
-            (run_dir / f"{job}.done.txt").unlink()
+            # its outputs too: a refold re-ranks the models, so the old rank_00k files
+            # would survive next to the new ones (9 models for 5, DRB2 x P15962 2026-11-21)
+            _purge_outputs({job}, run_dir)
             return False
         if not keep_raw:
             _purge_outputs({job}, run_dir)
