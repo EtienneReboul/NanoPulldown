@@ -1,0 +1,64 @@
+# Run overlay: FULL-LENGTH URT1 IP screen (bait URT1, O64642 / AT2G45620, 764 aa),
+# folded with ColabFold (AlphaFold2-multimer v3) on CAIUS, same engine settings
+# as config_fbw2_ip_full_colabfold.yaml. 5 models x 1 seed = 5 samples per pair.
+# Preys: the 63 proteins significantly enriched in URT1 IPs vs control IPs
+# (formaldehyde crosslink, edgeR; table (a), related to Fig. 2a), URT1 itself
+# (homodimer) included. The pasted table -> data/ip_data_urt1/IP_URT1_vs_ctrl_FA.csv
+# (all rows called UP); AGI -> UniProt by scripts/map_agi_ipms.py, then the
+# table's own 'UP accession' kept where it differs (5 TrEMBL isoforms: AT1G14710
+# B9DGU1, AT5G35430 Q93ZI7, AT1G24300 F4I982, AT3G13060 F4JB30, AT5G18420 B4F7Q4).
+# The same list, readable: configs/preys_urt1_ip.txt.
+#   python scripts/map_agi_ipms.py urt1=data/ip_data_urt1/IP_URT1_vs_ctrl_FA.csv \
+#     --out data/ip_data_urt1/ip_urt1_uniprot.csv
+#   nanopulldown --run-config config_urt1_ip_full_colabfold.yaml inputs expand   (Mac)
+#   NANOPULLDOWN_RUN_CONFIG=config_urt1_ip_full_colabfold.yaml scripts/caius/run.sh
+
+run_name: "urt1_ip_full_colabfold"
+pairs_file: configs/pairs_urt1_ip_full_colabfold.txt
+
+fold:
+  engine: colabfold
+
+colabfold:
+  num_models: 5
+  num_seeds: 1
+  max_tokens: 4000                      # largest screen pair: URT1 (764) x NOT1 F4HVV6 (2,431) = 3,195
+  pairs_per_load: 30
+  fast_kernels: true
+  gpu_classes:                          # as the FBW2 / DRB2 / DNE1 ColabFold runs
+    - {constraint: "gpua100|gpuh100|gpul40s|gpua40", max_tokens: 1200, mem_mb: 60000, cpus: 8}
+    - {constraint: "gpuh200|gpu80g", max_tokens: 0, mem_mb: 100000, cpus: 8}
+  msa:
+    mode: local
+    gpu: 1
+    gpu_server: 0                       # see config_dne1_dcp_ip_full_colabfold.yaml (gpuserver load timeout)
+    db_load_mode: 0
+    slurm: {gpu_model: "h200", mem_mb: 400000, cpus: 32, runtime: 1440}
+
+fragments:
+  enabled: false
+
+plip:
+  max_chain_len: 500                    # as the DNE1 ColabFold run (PLIP segfaults on long chains)
+
+controls:
+  decoys:
+    enabled: true                       # n: 500 (config.yaml) x 1 bait = 500 folds, smallest p = 1/501
+
+dirs:
+  annotation:  "data/annotation_urt1_ip_full"
+  postproc:    "results_urt1_ip_full_colabfold"
+  reports:     "reports_urt1_ip_full_colabfold"
+  logs:        "logs_urt1_ip_full_colabfold"
+
+inputs:
+  baits:
+    - list: configs/baits_urt1.txt
+  preys:
+    - ipms:
+        name: urt1_ip
+        path: data/ip_data_urt1/ip_urt1_uniprot.csv
+        id_column: uniprot
+        name_column: gene               # IP gene symbols, for entries UniProt has none for
+        filter: "urt1_call == 'UP'"
+        keep_columns: [urt1_log2fc, urt1_adjp, urt1_call]

@@ -1,0 +1,2 @@
+# Bait of the URT1 IP (data/ip_data_urt1/, URT1 vs control IPs, formaldehyde crosslink), 1 accession
+O64642
