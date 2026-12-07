@@ -470,7 +470,10 @@ def _folded(cache: Path, n_samples: int, params: dict) -> bool:
 
 def _same_params(run_dir: Path, params: dict) -> bool:
     stamp = run_dir / "nanopulldown_params.json"
-    return stamp.exists() and json.loads(stamp.read_text()) == json.loads(json.dumps(params))
+    try:
+        return stamp.exists() and json.loads(stamp.read_text()) == json.loads(json.dumps(params))
+    except ValueError:   # empty/truncated stamp (quota hit while writing, URT1 2026-12-04): not ours
+        return False
 
 
 def fold_batch(pairs: list[str], out_root: Path) -> int:
