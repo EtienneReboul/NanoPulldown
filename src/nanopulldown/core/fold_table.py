@@ -155,10 +155,95 @@ def write_fold(path: Path, rows: list[dict], run_params: dict | None = None,
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    pq.write_table(table, tmp, compression="zstd", compression_level=9,
-                   column_encoding={"pae": "BYTE_STREAM_SPLIT", "plddt": "BYTE_STREAM_SPLIT"},
-                   use_dictionary=["pair", "structure_path"])
+    _write_table(table, tmp)
     tmp.replace(path)
+
+
+# Byte-stream-split the float16 arrays (~13% smaller than PLAIN under zstd).
+# pyarrow wants the LEAF path of a list column: {"pae": ...} is silently
+# ignored (PLAIN), which every fold table written before 2026-12-08 got.
+_ENCODING = {"pae.list.element": "BYTE_STREAM_SPLIT", "plddt.list.element": "BYTE_STREAM_SPLIT"}
+
+
+def _write_table(table: pa.Table, path: Path) -> None:
+    pq.write_table(table, path, compression="zstd", compression_level=9,
+                   column_encoding=_ENCODING, use_dictionary=["pair", "structure_path"])
+
+
+def pae_encoding_ok(path: Path) -> bool:
+    """True when the file's pae column is already byte-stream-split."""
+    md = pq.ParquetFile(path).metadata
+    if md.num_row_groups == 0:
+        return True
+    rg = md.row_group(0)
+    for i in range(rg.num_columns):
+        col = rg.column(i)
+        if col.path_in_schema == "pae.list.element":
+            return "BYTE_STREAM_SPLIT" in col.encodings
+    return True
+
+
+def repack_fold(path: Path, dry_run: bool = False) -> tuple[int, int] | None:
+    """Rewrite one fold table with the current encoding: same table (schema,
+    column + table metadata, values; checked before anything is replaced),
+    same inode (hardlinks such as results/<pair>/raw <-> _fold_cache stay
+    linked) and same atime/mtime (Snakemake's mtime trigger sees nothing).
+    Returns (old_size, new_size), or None when it is already repacked."""
+    import shutil
+
+    path = Path(path)
+    if pae_encoding_ok(path):
+        return None
+    st = path.stat()
+    table = pq.read_table(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.repack")
+    try:
+        _write_table(table, tmp)
+        back = pq.read_table(tmp)
+        if not (back.equals(table) and back.schema.equals(table.schema, check_metadata=True)):
+            raise RuntimeError(f"{path}: repacked table differs from the original, left untouched")
+        new_size = tmp.stat().st_size
+        if not dry_run:
+            if st.st_nlink > 1:
+                shutil.copyfile(tmp, path)      # rewrites the shared inode in place
+            else:
+                os.replace(tmp, path)           # atomic
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    finally:
+        tmp.unlink(missing_ok=True)
+    return st.st_size, new_size
+
+
+def repack_main() -> int:
+    """`nanopulldown fold-repack ROOT...`: byte-stream-split the pae/plddt of
+    every fold.parquet under the given results roots (pairs and fold caches)."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description=repack_main.__doc__.split(":", 1)[1].strip())
+    ap.add_argument("roots", nargs="+", help="results roots, e.g. results_dne1_dcp_ip_full_colabfold")
+    ap.add_argument("--dry-run", action="store_true", help="write + verify to a temp file, replace nothing")
+    a = ap.parse_args()
+
+    seen, n, old_tot, new_tot, skipped = set(), 0, 0, 0, 0
+    for root in a.roots:
+        for f in sorted(Path(root).rglob(FOLD_FILE)):
+            key = (f.stat().st_dev, f.stat().st_ino)
+            if key in seen:                      # second name of a hardlinked file
+                continue
+            seen.add(key)
+            res = repack_fold(f, dry_run=a.dry_run)
+            if res is None:
+                skipped += 1
+                continue
+            n += 1
+            old_tot += res[0]
+            new_tot += res[1]
+            if n % 200 == 0:
+                print(f"[fold-repack] {n} files, {old_tot / 1e9:.2f} -> {new_tot / 1e9:.2f} GB", flush=True)
+    pct = 100 * (new_tot / old_tot - 1) if old_tot else 0.0
+    print(f"[fold-repack] {'would repack' if a.dry_run else 'repacked'} {n} file(s): "
+          f"{old_tot / 1e9:.2f} -> {new_tot / 1e9:.2f} GB ({pct:+.1f}%); {skipped} already done")
+    return 0
 
 
 def read_fold(path: Path) -> list[dict]:

@@ -58,6 +58,8 @@ COMMANDS: dict[str | None, dict[str, tuple[str, str]]] = {
         "coiled-coil": ("structure.coiled_coil:main", "knobs-into-holes test of predicted coil pairs in one pair's models"),
         "pydock": ("structure.pydock:main", "pyDock bait-prey energy of one pair's minimized samples"),
         "calibrate": ("report.calibration:main", "decoy-calibrated conformal p-values + BH per bait"),
+        "pae-json": ("structure.pae_json:main", "one pair's PAE -> ColabFold-style JSON + structure + .cxc for ChimeraX"),
+        "fold-repack": ("core.fold_table:repack_main", "byte-stream-split the pae/plddt of existing fold.parquet files"),
     },
     "plip": {
         "split-chains": ("plip.chain_split:split_main", "give long chains extra ids (PLIP segfaults on them)"),
