@@ -3,7 +3,7 @@
 #
 #   export TMUX_TMPDIR=~/.tmux-sock   # hpc-login1's /tmp can be full (tmux needs a socket)
 #   tmux new -s <run>
-#   NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml scripts/caius/run.sh [extra snakemake args]
+#   NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml scripts/caius/run.sh [extra snakemake args]
 #
 # 1. annotate_domains_batch runs HERE, locally: it is the only rule calling the
 #    web (InterPro / ScanProsite), and the compute nodes are offline. So does
@@ -12,7 +12,7 @@
 # 2. Everything else goes to SLURM via profiles/caius.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-: "${NANOPULLDOWN_RUN_CONFIG:?set NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml}"
+: "${NANOPULLDOWN_RUN_CONFIG:?set NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml}"
 export NANOPULLDOWN_RUN_CONFIG
 export PATH=${MAMBA_ROOT_PREFIX:-$HOME/micromamba}/envs/nanopulldown/bin:$PATH
 export CONDA_CHANNEL_PRIORITY=strict

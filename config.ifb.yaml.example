@@ -1,6 +1,6 @@
 # IFB Core Cluster machine config. On the cluster, copy this file to
 # config.local.yaml (gitignored) in the checkout -- it is deep-merged over
-# config.yaml, under any run overlay (config_<run>.yaml). Also carry over the
+# config.yaml, under any run overlay (config/config_<run>.yaml). Also carry over the
 # Mac config.local.yaml's `annotate:` block (InterProScan email, rate limits).
 # See README "Running on the IFB cluster".
 

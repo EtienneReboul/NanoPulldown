@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test of every pipeline stage on IFB, for one pair
-# (config_ifb_test.yaml), in ONE SLURM job on a GPU node: Snakemake runs locally
+# (config/config_ifb_test.yaml), in ONE SLURM job on a GPU node: Snakemake runs locally
 # inside the job, so every rule runs exactly as written, in the same conda envs
 # as on the Mac. The envs are built in the node's local scratch (--conda-prefix)
 # and dropped afterwards: no conda files on the inode-capped project storage.
@@ -20,7 +20,7 @@ export CONDA_PKGS_DIRS=$SCRATCH/pkgs APPTAINER_TMPDIR=$SCRATCH/atmp APPTAINER_CA
 # (an unconfigured conda took ~20 min for one env) and what conda-forge/bioconda require
 export CONDA_CHANNEL_PRIORITY=strict
 mkdir -p "$CONDA_PKGS_DIRS" "$APPTAINER_TMPDIR" "$APPTAINER_CACHEDIR"
-export NANOPULLDOWN_RUN_CONFIG=config_ifb_test.yaml
+export NANOPULLDOWN_RUN_CONFIG=config/config_ifb_test.yaml
 
 inodes() { getfattr --only-values -n ceph.dir.rentries $PROJECT 2>/dev/null; }
 echo "== $(hostname), ${SLURM_CPUS_PER_TASK:-?} cpus, $(date)"

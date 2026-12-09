@@ -19,7 +19,7 @@ P56757:                                      # atpA, ATP synthase alpha (507 aa)
   - {name: ATP synthase nucleotide-binding,   start: 150, end: 365}
   - {name: ATP synthase C-terminal,           start: 372, end: 496}
 
-# DNE1/DCP1/DCP2 IP (config_dne1_dcp_ip_fragments.yaml, 2026-10-16): blocks the
+# DNE1/DCP1/DCP2 IP (config/config_dne1_dcp_ip_fragments.yaml, 2026-10-16): blocks the
 # automatic merge made too long to fold with the baits (max_tokens 1200).
 # Cuts follow InterPro's own sub-hits (cache of that run); an override
 # REPLACES every fragment of the protein, so unaffected blocks are listed too.

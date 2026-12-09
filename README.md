@@ -69,11 +69,11 @@ pip install -e .        # or, without installing: PYTHONPATH=src python -m nanop
 # 1. declare where baits/preys come from in a run config's `inputs:` block --
 #    list files (AlphaPulldown syntax: ID | ID:N | ID:start-stop | ID:N:start-stop),
 #    inline accessions, UniProt GO/InterPro queries, IP-MS tables; see
-#    nanopulldown.inputs.resolve and config_bpm6_curated.yaml. Every run also
+#    nanopulldown.inputs.resolve and config/config_bpm6_curated.yaml. Every run also
 #    gets controls (config.yaml `controls:`, "Controls" below): the baits'
 #    known direct partners as positives and a matched decoy set as negatives.
 #    Preview the counts with --dry-run, then:
-nanopulldown --run-config config_<run>.yaml inputs expand
+nanopulldown --run-config config/config_<run>.yaml inputs expand
 #    -> configs/pairs.parquet rows (skips pairs over <fold.engine>.max_tokens),
 #       configs/proteins.parquet (UniProt names), configs/inputs_<run>.parquet,
 #       and the run's pair list (point the config's `pairs_file:` at it)
@@ -109,7 +109,7 @@ fresh login shell with the controller env activated:
 ```bash
 nohup env -i HOME=$HOME USER=$USER TERM=xterm zsh -lic '
   cd ~/projects/NanoPulldown && conda activate nanopulldown &&
-  NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml caffeinate -dimsu \
+  NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml caffeinate -dimsu \
     snakemake --use-conda --cores 4 --resources gpu=1 docker_heavy=2 \
       --keep-going --retries 2 --rerun-incomplete' \
   > logs_<run>/snakemake_caffeinate.log 2>&1 &
@@ -133,7 +133,7 @@ nohup env -i HOME=$HOME USER=$USER TERM=xterm zsh -lic '
   `grep "^\[fold_batch\]"` on the newest chunk log for per-pair progress.
   List failures with `grep "Error in rule" logs_<run>/snakemake_caffeinate.log`.
 - To stop: `pkill -f bin/snakemake; pkill -f "nanopulldown fold"`. After a
-  hard kill, `NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml snakemake --unlock`
+  hard kill, `NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml snakemake --unlock`
   before relaunching.
 - In fragment mode, `inputs expand` writes nothing if any protein's domain
   annotation fails. InterPro can answer 408 for an accession on every retry
@@ -195,11 +195,11 @@ after it:
 ```bash
 export PATH=/shared/projects/npf_abinitio/conda/envs/abcfold-npf-pipeline/bin:$PATH:/shared/software/miniconda_deployment/bin
 export CONDA_CHANNEL_PRIORITY=strict   # as setup.sh, if a missing env gets built
-NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml snakemake --profile profiles/ifb
+NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml snakemake --profile profiles/ifb
 ```
 
 - Run overlays merge **after** config.local.yaml, so a value in
-  config_<run>.yaml (e.g. `esmfold2.max_tokens: 1200`) overrides the IFB one.
+  config/config_<run>.yaml (e.g. `esmfold2.max_tokens: 1200`) overrides the IFB one.
   Put IFB-specific overrides in the overlay itself when they conflict.
 - `nanopulldown inputs expand` leaves out pairs over `esmfold2.max_tokens`.
   Expand with the IFB limit (2000) to fold the larger pairs on the H200s.
@@ -237,7 +237,7 @@ and add the Mac config.local.yaml's `annotate:` block to the generated
 config.local.yaml. Launch inside tmux:
 
 ```bash
-NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml scripts/caius/run.sh 2>&1 | tee logs_<run>.caius.log
+NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml scripts/caius/run.sh 2>&1 | tee logs_<run>.caius.log
 ```
 
 ## Fold engine: ESMFold2-Fast or ColabFold
@@ -297,7 +297,7 @@ AF2-multimer guess with a 3x safety factor; refit it after a first run.
 
 ## Fragment mode (domain x domain, as in yeast two-hybrid)
 
-Set `fragments.enabled: true` in a run overlay (see `config_drm2_fragments.yaml`)
+Set `fragments.enabled: true` in a run overlay (see `config/config_drm2_fragments.yaml`)
 and every bait and prey is cut into its annotated domains before pairing:
 the screen folds bait domain x prey domain instead of full length x full
 length, the way two-hybrid constructs are made. Proteins too long to fold
@@ -306,11 +306,11 @@ interactors AGO4/AGO6/TPR2/CYP65 are skipped full length, folded as fragments).
 
 ```bash
 # preview the cuts (nothing written)
-nanopulldown --run-config config_drm2_fragments.yaml inputs fragments Q9M548 Q9ZVD5
+nanopulldown --run-config config/config_drm2_fragments.yaml inputs fragments Q9M548 Q9ZVD5
 #   Q9ZVD5:57-458   402 aa  interpro  Protein argonaute, N-terminal + Argonaute, linker 1 domain + PAZ domain
 #   Q9ZVD5:462-924  463 aa  interpro  Argonaute-like, PIWI domain + Piwi domain
-nanopulldown --run-config config_drm2_fragments.yaml inputs expand   # or --fragments
-NANOPULLDOWN_RUN_CONFIG=config_drm2_fragments.yaml snakemake --use-conda --cores 4 --resources gpu=1 docker_heavy=2
+nanopulldown --run-config config/config_drm2_fragments.yaml inputs expand   # or --fragments
+NANOPULLDOWN_RUN_CONFIG=config/config_drm2_fragments.yaml snakemake --use-conda --cores 4 --resources gpu=1 docker_heavy=2
 ```
 
 - Domains are the ones the domain-map figures show (InterPro representative
@@ -386,13 +386,13 @@ BPM6 at the default `high`: CUL3A (curated) only. RAP2-4 (one pull-down),
 BPM1 and BPM3 (one two-hybrid paper) are `medium`; ATHB-6 (one FRET paper)
 is `low`. `min_tier: medium` restores roughly the former direct-only rule,
 and `min_tier: low` takes every reported partner, as the former
-`interactors:` input source did (`config_drm2_ppi.yaml`; the old
+`interactors:` input source did (`config/config_drm2_ppi.yaml`; the old
 `direct_only: true/false` still reads as medium/low). Positives are cut like
 any prey in fragment mode. A screen prey that is a known partner gets the
 `known_*` columns either way.
 
 ```bash
-nanopulldown --run-config config_<run>.yaml inputs positives   # every partner with tier, MIscore, STRING channels
+nanopulldown --run-config config/config_<run>.yaml inputs positives   # every partner with tier, MIscore, STRING channels
 nanopulldown inputs interactors A1L4W5 --min-tier medium --refresh   # --refresh: re-fetch (adds IntAct MIscore + STRING channels to an older snapshot)
 ```
 
@@ -411,14 +411,14 @@ positives.
 
 ```bash
 # preview: positives, decoy match report, pair counts (needs internet; writes nothing but snapshots)
-nanopulldown --run-config config_<run>.yaml inputs expand --dry-run
-nanopulldown --run-config config_<run>.yaml inputs positives          # the positives only
-nanopulldown --run-config config_<run>.yaml inputs interactors Q9M548 --direct
+nanopulldown --run-config config/config_<run>.yaml inputs expand --dry-run
+nanopulldown --run-config config/config_<run>.yaml inputs positives          # the positives only
+nanopulldown --run-config config/config_<run>.yaml inputs interactors Q9M548 --direct
 
 # expand + fold as usual: the controls are paired with every bait
-nanopulldown --run-config config_<run>.yaml inputs expand
+nanopulldown --run-config config/config_<run>.yaml inputs expand
 #    -> configs/decoys_<run>.txt + data/decoys/decoys_<run>.parquet (+ .json)
-NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml snakemake --use-conda --cores 4 --resources gpu=1 docker_heavy=2
+NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml snakemake --use-conda --cores 4 --resources gpu=1 docker_heavy=2
 #    -> reports_<run>/folding/decoy_calibration/: per bait and metric, conformal
 #       p-values against the decoys, BH q-values, hits; recall of the positives
 ```
@@ -581,6 +581,7 @@ needs distogram logits that neither engine writes now.
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `config.yaml`                              | all shared defaults, both stages                                                                 |
 | `config.local.yaml`                        | per-machine overrides (gitignored; copy`.example`) — set `annotate.interproscan.email` here |
+| `config/config_<run>.yaml`                 | run overlays (`$NANOPULLDOWN_RUN_CONFIG` / `--run-config`; a bare `config_<run>.yaml` is also looked up here) |
 | `configs/baits.txt`, `configs/preys.txt` | one protein spec per line; a `list:` input source (or the default lists) for`nanopulldown.inputs.expand` |
 | `configs/pairs.parquet`                    | every expanded pair's chain spec, one row per pair (generated; schema in `configs/_schema.md`)   |
 | `configs/proteins.parquet`                 | UniProt names / gene / AGI locus per accession, and the display names reports use (generated)   |
@@ -618,7 +619,7 @@ downward, and each layer adds as few dependencies as it can:
 | `report`       | figures (`report.plots`), tables, decoy calibration, datavzrd + report zip  | matplotlib, plotly, pandas    |
 
 ```bash
-nanopulldown --run-config config_<run>.yaml inputs expand --dry-run
+nanopulldown --run-config config/config_<run>.yaml inputs expand --dry-run
 nanopulldown plot domain-heatmap --pair <pair> --fold results/<pair>/raw/fold.parquet \
   --annotation data/annotation/<pair>/annotation.yaml --out /tmp/heatmap.svg
 ```

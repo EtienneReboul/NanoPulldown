@@ -1776,7 +1776,7 @@ annotate:
 # Domains are the ones the reports show (InterPro representative set,
 # nanopulldown.annotate.merge); configs/fragment_domains.yaml overrides them
 # per accession. Preview: nanopulldown inputs fragments <ACC> [<ACC> ...]
-# Turn on in a run overlay (see config_drm2_fragments.yaml), then rerun
+# Turn on in a run overlay (see config/config_drm2_fragments.yaml), then rerun
 # nanopulldown.inputs.expand.
 fragments:
   enabled: false

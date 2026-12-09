@@ -29,3 +29,5 @@ logs_*/
 build/
 # add reports zip to ignore 
 share_dne1_dcp_ip_full_colabfold/dne1_dcp_ip_full_colabfold_all.zip
+# standalone utilities + README copied to the lab share (not part of the pipeline)
+scripts/share/

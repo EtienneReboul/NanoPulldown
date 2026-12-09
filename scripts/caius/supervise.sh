@@ -7,7 +7,7 @@
 # $STATUS every POLL seconds. Run it in its own tmux session on hpc-login:
 #
 #   export TMUX_TMPDIR=~/.tmux-sock
-#   tmux new -d -s supervise "NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml scripts/caius/supervise.sh"
+#   tmux new -d -s supervise "NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml scripts/caius/supervise.sh"
 #
 # Relaunches use --rerun-triggers mtime: a new controller re-plans the fold
 # chunks, and with the default triggers the finished chunks' changed `pairs`
@@ -16,7 +16,7 @@
 # EXTRA_ARGS (e.g. --groups ... --group-components ...) is appended to every relaunch.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-: "${NANOPULLDOWN_RUN_CONFIG:?set NANOPULLDOWN_RUN_CONFIG=config_<run>.yaml}"
+: "${NANOPULLDOWN_RUN_CONFIG:?set NANOPULLDOWN_RUN_CONFIG=config/config_<run>.yaml}"
 export NANOPULLDOWN_RUN_CONFIG
 export TMUX_TMPDIR=${TMUX_TMPDIR:-$HOME/.tmux-sock}
 export TMPDIR=$HOME/tmp/controller            # hpc-login1's /tmp fills up (see run.sh)
@@ -31,7 +31,9 @@ STATUS=${STATUS:-$HOME/caius_logs/STATUS}
 logs=$(python -c "
 import os, yaml
 cfg = yaml.safe_load(open('config.yaml'))
-for f in ('config.local.yaml', os.environ['NANOPULLDOWN_RUN_CONFIG']):
+run = os.environ['NANOPULLDOWN_RUN_CONFIG']
+run = run if os.path.exists(run) else os.path.join('config', os.path.basename(run))  # overlays live in config/
+for f in ('config.local.yaml', run):
     if os.path.exists(f):
         cfg['dirs'].update((yaml.safe_load(open(f)) or {}).get('dirs') or {})
 print(cfg['dirs']['logs'], cfg['dirs']['postproc'])
