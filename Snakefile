@@ -1198,6 +1198,8 @@ rule run_plip:
         bait=lambda wc: ",".join(SPECS[wc.pair]["bait_chains"]),
         prey=lambda wc: ",".join(SPECS[wc.pair]["prey_chains"]),
         max_chain_len=int(PLIP.get("max_chain_len", 850)),
+        fallback_chain_len=int(PLIP.get("fallback_chain_len", 250)),
+        timeout_min=int(PLIP.get("timeout_min", 30)),
         outdir=str(POST / "{pair}" / "plip" / "sample_{sample}_report"),
     log:
         str(FOLD_LOG / "plip" / "{pair}" / "sample_{sample}.log"),
@@ -1213,13 +1215,38 @@ rule run_plip:
         r"""
         mkdir -p {params.outdir}
         pdb="{params.outdir}/sample_{wildcards.sample}.pdb"
-        gunzip -c {input.pdb} > "$pdb"
-        # chains over max_chain_len get extra ids for PLIP only (it segfaults on them)
-        chains=$({NP} plip split-chains --pdb "$pdb" \
-          --bait {params.bait} --prey {params.prey} --max-len {params.max_chain_len})
-        {PLIP_RUN} \
-          -f "$pdb" -t --chains "$chains" -o {params.outdir} > {log} 2>&1 \
-          || {{ rm -f "$pdb" "$pdb.chainmap.json"; exit 1; }}
+        : > {log}
+        # PLIP can hang for hours on an odd sample (URT1 O64642__Q9SN46 sample 0,
+        # 2026-12: stuck right after reading the PDB, three 3 h group TIMEOUTs
+        # that also starved the group's other pairs). Each attempt is capped at
+        # plip.timeout_min (GNU timeout; none on stock macOS = no cap there);
+        # on a timeout, retry without PLIP's own protonation (the minimized
+        # structure already has hydrogens from PDBFixer), then also with
+        # chains split at plip.fallback_chain_len.
+        plip_try() {{  # <max chain len> [extra plip args]
+          local maxlen=$1; shift
+          gunzip -c {input.pdb} > "$pdb"
+          # chains over maxlen get extra ids for PLIP only (it segfaults on them)
+          chains=$({NP} plip split-chains --pdb "$pdb" \
+            --bait {params.bait} --prey {params.prey} --max-len "$maxlen")
+          echo "== $(date '+%F %T') PLIP attempt: max chain len $maxlen ${{*:-}}" >> {log}
+          if command -v timeout > /dev/null; then
+            timeout -k 60 {params.timeout_min}m {PLIP_RUN} \
+              -f "$pdb" -t --chains "$chains" -o {params.outdir} "$@" >> {log} 2>&1
+          else
+            {PLIP_RUN} -f "$pdb" -t --chains "$chains" -o {params.outdir} "$@" >> {log} 2>&1
+          fi
+        }}
+        rc=0; plip_try {params.max_chain_len} || rc=$?
+        if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+          echo "== PLIP timed out after {params.timeout_min} min: retrying with --nohydro" >> {log}
+          rc=0; plip_try {params.max_chain_len} --nohydro || rc=$?
+        fi
+        if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+          echo "== PLIP timed out again: retrying with --nohydro, chains split at {params.fallback_chain_len}" >> {log}
+          rc=0; plip_try {params.fallback_chain_len} --nohydro || rc=$?
+        fi
+        if [ "$rc" -ne 0 ]; then rm -f "$pdb" "$pdb.chainmap.json"; exit 1; fi
         {NP} plip restore-chains --report {output.report} --map "$pdb.chainmap.json"
         rm -f "$pdb" "$pdb.chainmap.json" "{params.outdir}/sample_{wildcards.sample}_protonated.pdb"
         """

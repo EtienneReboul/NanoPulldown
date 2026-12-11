@@ -1988,6 +1988,11 @@ plip:
                                  # (nanopulldown.plip.chain_split). Contacts are identical (tested 2026-10-19).
                                  # 850 was not enough: A1L4W5__F4K4Y5 (415 + 778 aa) crashed at 850 and
                                  # passed split at 700 (2026-10-20); dne1 crashed from ~880 aa.
+  timeout_min: 30                # per PLIP attempt (rule run_plip; needs GNU timeout, i.e. not stock macOS).
+                                 # A normal sample takes 1-5 min. On a timeout run_plip retries with
+                                 # --nohydro, then with --nohydro + chains split at fallback_chain_len.
+                                 # URT1 O64642__Q9SN46 sample 0 hung for 3 h x3 (2026-12-08..10).
+  fallback_chain_len: 250
   # ChimeraX visualization script (rule plip_parse, pliparser csv2cxc)
   cxc:
     bait_color: "gray"
